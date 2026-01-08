@@ -1,4 +1,4 @@
-# Graph Algorithms Visualization
+# AIML-LAB-1: Graph Algorithms Visualization
 
 This project provides visual representations of Depth First Search (DFS) and Breadth First Search (BFS) algorithms.
 
