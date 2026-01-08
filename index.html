@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DFS vs BFS Visualization</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #121212; color: #fff; display: flex; flex-direction: column; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        h1 { margin-bottom: 10px; }
+        .controls { margin-bottom: 20px; display: flex; gap: 15px; }
+        button { padding: 10px 20px; background: #3b82f6; border: none; border-radius: 6px; color: white; cursor: pointer; font-size: 1rem; transition: background 0.2s; }
+        button:hover { background: #2563eb; }
+        button:disabled { background: #555; cursor: not-allowed; }
+        #canvas-container { position: relative; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); border-radius: 8px; overflow: hidden; background: #1e1e1e; }
+        canvas { display: block; }
+        #status { margin-top: 15px; font-size: 1.2rem; color: #aaa; height: 1.5rem; }
+        .legend { margin-top: 20px; display: flex; gap: 20px; font-size: 0.9rem; }
+        .legend-item { display: flex; align-items: center; gap: 8px; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; }
+    </style>
+</head>
+<body>
+    <h1>DFS vs BFS Visualization</h1>
+    
+    <div class="controls">
+        <button id="btn-dfs" onclick="runDFS()">Run DFS (Depth-First)</button>
+        <button id="btn-bfs" onclick="runBFS()">Run BFS (Breadth-First)</button>
+        <button id="btn-reset" onclick="resetGraph()">Reset</button>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="graphCanvas" width="600" height="400"></canvas>
+    </div>
+
+    <div id="status">Ready</div>
+
+    <div class="legend">
+        <div class="legend-item"><div class="dot" style="background: #fff;"></div> Unvisited</div>
+        <div class="legend-item"><div class="dot" style="background: #f59e0b;"></div> Current</div>
+        <div class="legend-item"><div class="dot" style="background: #10b981;"></div> Visited</div>
+        <div class="legend-item"><div class="dot" style="background: #3b82f6;"></div> Queue/Stack</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('graphCanvas');
+        const ctx = canvas.getContext('2d');
+        const statusEl = document.getElementById('status');
+        const btnDfs = document.getElementById('btn-dfs');
+        const btnBfs = document.getElementById('btn-bfs');
+
+        // Graph Definition
+        const nodes = [
+            { id: 'A', x: 300, y: 50 },
+            { id: 'B', x: 200, y: 150 },
+            { id: 'C', x: 400, y: 150 },
+            { id: 'D', x: 150, y: 250 },
+            { id: 'E', x: 250, y: 250 },
+            { id: 'F', x: 350, y: 250 },
+            { id: 'G', x: 450, y: 250 },
+            { id: 'H', x: 100, y: 350 },
+            { id: 'I', x: 200, y: 350 }
+        ];
+
+        const edges = [
+            ['A', 'B'], ['A', 'C'],
+            ['B', 'D'], ['B', 'E'],
+            ['C', 'F'], ['C', 'G'],
+            ['D', 'H'], ['D', 'I']
+        ];
+
+        const adjacency = {};
+        nodes.forEach(n => adjacency[n.id] = []);
+        edges.forEach(([u, v]) => {
+            adjacency[u].push(v);
+            adjacency[v].push(u); // Undirected for visual simplicity, though algo treats as directed usually
+        });
+
+        // State
+        let visited = new Set();
+        let activeNode = null;
+        let queueStack = new Set(); // Nodes currently in queue or stack
+        let isAnimating = false;
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Edges
+            ctx.lineWidth = 2;
+            edges.forEach(([uId, vId]) => {
+                const u = nodes.find(n => n.id === uId);
+                const v = nodes.find(n => n.id === vId);
+                ctx.strokeStyle = '#444';
+                ctx.beginPath();
+                ctx.moveTo(u.x, u.y);
+                ctx.lineTo(v.x, v.y);
+                ctx.stroke();
+            });
+
+            // Draw Nodes
+            nodes.forEach(node => {
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, 20, 0, Math.PI * 2);
+                
+                if (activeNode === node.id) {
+                    ctx.fillStyle = '#f59e0b'; // Amber - Active
+                } else if (visited.has(node.id)) {
+                    ctx.fillStyle = '#10b981'; // Emerald - Visited
+                } else if (queueStack.has(node.id)) {
+                    ctx.fillStyle = '#3b82f6'; // Blue - In Frontier
+                } else {
+                    ctx.fillStyle = '#fff'; // White - Unvisited
+                }
+                
+                ctx.fill();
+                ctx.strokeStyle = '#121212';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = (activeNode === node.id || visited.has(node.id) || queueStack.has(node.id)) ? '#fff' : '#000';
+                ctx.font = 'bold 16px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#121212';
+                ctx.fillText(node.id, node.x, node.y);
+            });
+        }
+
+        async function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        function resetGraph() {
+            if(isAnimating) return; // Prevent reset during animation
+            visited.clear();
+            activeNode = null;
+            queueStack.clear();
+            statusEl.innerText = 'Ready';
+            draw();
+            enableButtons();
+        }
+
+        function disableButtons() {
+            btnDfs.disabled = true;
+            btnBfs.disabled = true;
+            isAnimating = true;
+        }
+
+        function enableButtons() {
+            btnDfs.disabled = false;
+            btnBfs.disabled = false;
+            isAnimating = false;
+        }
+
+        async function runDFS() {
+            if (isAnimating) return;
+            resetGraph();
+            disableButtons();
+            statusEl.innerText = 'Running DFS...';
+
+            const stack = ['A'];
+            queueStack.add('A');
+            draw();
+            await sleep(800);
+
+            while (stack.length > 0) {
+                const current = stack.pop();
+                queueStack.delete(current);
+                
+                if (!visited.has(current)) {
+                    activeNode = current;
+                    visited.add(current);
+                    draw();
+                    await sleep(800);
+
+                    // Add neighbors to stack (reverse for left-to-right visual order if we push right first)
+                    // Neighbors of A are B, C. Push C then B -> Pop B first.
+                    const neighbors = adjacency[current].filter(n => !visited.has(n));
+                    // Simple sort to ensure consistent order (alphabetical reverse)
+                    neighbors.sort().reverse(); 
+                    
+                    for (const neighbor of neighbors) {
+                        if (!visited.has(neighbor)) {
+                            stack.push(neighbor);
+                            queueStack.add(neighbor);
+                        }
+                    }
+                    draw();
+                    await sleep(800);
+                }
+            }
+            activeNode = null;
+            statusEl.innerText = 'DFS Completed';
+            draw();
+            enableButtons();
+        }
+
+        async function runBFS() {
+            if (isAnimating) return;
+            resetGraph();
+            disableButtons();
+            statusEl.innerText = 'Running BFS...';
+
+            const queue = ['A'];
+            queueStack.add('A');
+            visited.add('A'); // BFS helps to mark visited on enqueue usually to not re-add
+            draw();
+            await sleep(800);
+
+            while (queue.length > 0) {
+                const current = queue.shift();
+                queueStack.delete(current);
+                activeNode = current;
+                draw();
+                await sleep(800);
+
+                const neighbors = adjacency[current].filter(n => !visited.has(n)).sort();
+                
+                for (const neighbor of neighbors) {
+                    visited.add(neighbor);
+                    queue.push(neighbor);
+                    queueStack.add(neighbor);
+                }
+                draw();
+                await sleep(800);
+            }
+            activeNode = null;
+            statusEl.innerText = 'BFS Completed';
+            draw();
+            enableButtons();
+        }
+
+        // Initial Draw
+        resetGraph();
+
+    </script>
+</body>
+</html>

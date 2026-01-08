@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Neon Maze Pathfinder: BFS vs DFS</title>
+    <style>
+        :root {
+            --bg-color: #050505;
+            --grid-line: #1a1a1a;
+            --wall-color: #404040;
+            --start-color: #00ff88;
+            --end-color: #ff0055;
+            --visited-bfs: rgba(0, 200, 255, 0.4);
+            --path-bfs: #00c8ff;
+            --visited-dfs: rgba(255, 0, 200, 0.4);
+            --path-dfs: #ff00c8;
+            --text-color: #e0e0e0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            /* Prevent scrolling if possible */
+        }
+
+        header {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        h1 {
+            font-weight: 300;
+            letter-spacing: 2px;
+            margin-bottom: 5px;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.1);
+        }
+
+        .controls {
+            background: #111;
+            padding: 15px 25px;
+            border-radius: 50px;
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            border: 1px solid #333;
+        }
+
+        button {
+            background: transparent;
+            border: 1px solid #555;
+            color: #aaa;
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+        }
+
+        button:hover:not(:disabled) {
+            border-color: #fff;
+            color: #fff;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
+        }
+
+        button.primary-bfs {
+            border-color: var(--path-bfs);
+            color: var(--path-bfs);
+        }
+
+        button.primary-bfs:hover:not(:disabled) {
+            background: var(--path-bfs);
+            color: #000;
+            box-shadow: 0 0 20px var(--path-bfs);
+        }
+
+        button.primary-dfs {
+            border-color: var(--path-dfs);
+            color: var(--path-dfs);
+        }
+
+        button.primary-dfs:hover:not(:disabled) {
+            background: var(--path-dfs);
+            color: #000;
+            box-shadow: 0 0 20px var(--path-dfs);
+        }
+
+        button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        #grid {
+            display: grid;
+            gap: 1px;
+            background-color: var(--grid-line);
+            border: 1px solid var(--grid-line);
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
+        }
+
+        .cell {
+            width: 25px;
+            height: 25px;
+            background-color: var(--bg-color);
+            transition: background-color 0.1s, transform 0.2s;
+            cursor: pointer;
+        }
+
+        .cell.wall {
+            background-color: var(--wall-color);
+            animation: popIn 0.2s ease-out;
+            border-radius: 4px;
+        }
+
+        .cell.start {
+            background-color: var(--start-color);
+            box-shadow: 0 0 15px var(--start-color);
+            border-radius: 50%;
+            transform: scale(0.8);
+        }
+
+        .cell.end {
+            background-color: var(--end-color);
+            box-shadow: 0 0 15px var(--end-color);
+            border-radius: 50%;
+            transform: scale(0.8);
+        }
+
+        .cell.visited-bfs {
+            background-color: var(--visited-bfs);
+            animation: fadeIn 0.5s;
+        }
+
+        .cell.path-bfs {
+            background-color: var(--path-bfs);
+            box-shadow: 0 0 10px var(--path-bfs);
+            animation: glow 1s infinite alternate;
+        }
+
+        .cell.visited-dfs {
+            background-color: var(--visited-dfs);
+            animation: fadeIn 0.5s;
+        }
+
+        .cell.path-dfs {
+            background-color: var(--path-dfs);
+            box-shadow: 0 0 10px var(--path-dfs);
+            animation: glow 1s infinite alternate;
+        }
+
+        @keyframes popIn {
+            0% {
+                transform: scale(0);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        @keyframes fadeIn {
+            0% {
+                opacity: 0;
+                transform: scale(0.5);
+            }
+
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        @keyframes glow {
+            from {
+                box-shadow: 0 0 5px currentColor;
+            }
+
+            to {
+                box-shadow: 0 0 15px currentColor;
+            }
+        }
+
+        .legend {
+            display: flex;
+            gap: 20px;
+            margin-top: 15px;
+            font-size: 0.8rem;
+            color: #888;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .legend-box {
+            width: 15px;
+            height: 15px;
+            border-radius: 3px;
+        }
+
+        #stats {
+            margin-top: 10px;
+            height: 20px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>ALGO PATHFINDER</h1>
+    </header>
+
+    <div class="controls">
+        <button onclick="generateMaze()">Generate Maze</button>
+        <button onclick="clearWalls()">Clear Walls</button>
+        <button onclick="clearPath()">Clear Path</button>
+        <div style="width: 1px; background: #333; margin: 0 5px;"></div>
+        <button class="primary-bfs" id="btn-bfs" onclick="runBFS()">Run BFS</button>
+        <button class="primary-dfs" id="btn-dfs" onclick="runDFS()">Run DFS</button>
+    </div>
+
+    <div id="grid"></div>
+
+    <div id="stats"></div>
+
+    <div class="legend">
+        <div class="legend-item">
+            <div class="legend-box" style="background: var(--start-color)"></div>Start
+        </div>
+        <div class="legend-item">
+            <div class="legend-box" style="background: var(--end-color)"></div>Target
+        </div>
+        <div class="legend-item">
+            <div class="legend-box" style="background: var(--wall-color)"></div>Wall
+        </div>
+        <div class="legend-item">
+            <div class="legend-box" style="background: var(--path-bfs)"></div>BFS Shortest Path
+        </div>
+        <div class="legend-item">
+            <div class="legend-box" style="background: var(--path-dfs)"></div>DFS Path
+        </div>
+    </div>
+
+    <script>
+        const ROWS = 25;
+        const COLS = 40;
+        const grid = document.getElementById('grid');
+        let cells = [];
+        let startCell = { r: 10, c: 5 };
+        let endCell = { r: 10, c: 34 };
+        let isMouseDown = false;
+        let isMovingStart = false;
+        let isMovingEnd = false;
+        let isRunning = false;
+
+        // Initialize Grid
+        grid.style.gridTemplateColumns = `repeat(${COLS}, 25px)`;
+        grid.style.gridTemplateRows = `repeat(${ROWS}, 25px)`;
+
+        for (let r = 0; r < ROWS; r++) {
+            let row = [];
+            for (let c = 0; c < COLS; c++) {
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                cell.dataset.r = r;
+                cell.dataset.c = c;
+
+                // Event Listeners
+                cell.addEventListener('mousedown', handleMouseDown);
+                cell.addEventListener('mouseenter', handleMouseEnter);
+                cell.addEventListener('mouseup', handleMouseUp);
+
+                grid.appendChild(cell);
+                row.push(cell);
+            }
+            cells.push(row);
+        }
+        document.addEventListener('mouseup', () => { isMouseDown = false; isMovingStart = false; isMovingEnd = false; });
+
+        updateMarkers();
+
+        function handleMouseDown(e) {
+            if (isRunning) return;
+            const r = parseInt(e.target.dataset.r);
+            const c = parseInt(e.target.dataset.c);
+
+            if (r === startCell.r && c === startCell.c) {
+                isMovingStart = true;
+            } else if (r === endCell.r && c === endCell.c) {
+                isMovingEnd = true;
+            } else {
+                isMouseDown = true;
+                toggleWall(r, c);
+            }
+        }
+
+        function handleMouseEnter(e) {
+            if (isRunning) return;
+            const r = parseInt(e.target.dataset.r);
+            const c = parseInt(e.target.dataset.c);
+
+            if (isMovingStart) {
+                startCell = { r, c };
+                updateMarkers();
+            } else if (isMovingEnd) {
+                endCell = { r, c };
+                updateMarkers();
+            } else if (isMouseDown) {
+                toggleWall(r, c, true); // True = add wall only, simpler for drag
+            }
+        }
+
+        function handleMouseUp() {
+            isMouseDown = false;
+            isMovingStart = false;
+            isMovingEnd = false;
+        }
+
+        function toggleWall(r, c, forceAdd = false) {
+            if ((r === startCell.r && c === startCell.c) || (r === endCell.r && c === endCell.c)) return;
+            const cell = cells[r][c];
+            if (forceAdd) {
+                cell.classList.add('wall');
+            } else {
+                cell.classList.toggle('wall');
+            }
+        }
+
+        function updateMarkers() {
+            // Clear previous markers
+            document.querySelectorAll('.start').forEach(el => el.classList.remove('start'));
+            document.querySelectorAll('.end').forEach(el => el.classList.remove('end'));
+
+            cells[startCell.r][startCell.c].classList.add('start');
+            cells[startCell.r][startCell.c].classList.remove('wall');
+            cells[endCell.r][endCell.c].classList.add('end');
+            cells[endCell.r][endCell.c].classList.remove('wall');
+        }
+
+        function clearWalls() {
+            if (isRunning) return;
+            clearPath();
+            cells.forEach(row => row.forEach(cell => cell.classList.remove('wall')));
+        }
+
+        function clearPath() {
+            if (isRunning) return;
+            cells.forEach(row => row.forEach(cell => {
+                cell.classList.remove('visited-bfs', 'path-bfs', 'visited-dfs', 'path-dfs');
+            }));
+            document.getElementById('stats').innerText = '';
+        }
+
+        function generateMaze() {
+            if (isRunning) return;
+            clearWalls();
+            // Simple Recursive Division or Randomized Walls for now to keep code concise but cool
+            // Let's do a noisy wall generation for a "cave" look
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (Math.random() < 0.3) {
+                        toggleWall(r, c, true);
+                    }
+                }
+            }
+            updateMarkers(); // Ensure start/end are clear
+        }
+
+        function getNeighbors(r, c) {
+            const neighbors = [];
+            const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+            for (let [dr, dc] of dirs) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && !cells[nr][nc].classList.contains('wall')) {
+                    neighbors.push({ r: nr, c: nc });
+                }
+            }
+            return neighbors;
+        }
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        async function runBFS() {
+            if (isRunning) return;
+            clearPath();
+            isRunning = true;
+            document.getElementById('stats').innerText = 'Running BFS...';
+
+            const queue = [startCell];
+            const visited = new Set();
+            const parent = new Map();
+            visited.add(`${startCell.r},${startCell.c}`);
+
+            let nodesVisited = 0;
+
+            while (queue.length > 0) {
+                const curr = queue.shift();
+                nodesVisited++;
+
+                if (curr.r === endCell.r && curr.c === endCell.c) {
+                    break;
+                }
+
+                if (!(curr.r === startCell.r && curr.c === startCell.c)) {
+                    cells[curr.r][curr.c].classList.add('visited-bfs');
+                }
+
+                // Speed
+                if (nodesVisited % 5 === 0) await sleep(10);
+
+                const neighbors = getNeighbors(curr.r, curr.c);
+                for (let next of neighbors) {
+                    const key = `${next.r},${next.c}`;
+                    if (!visited.has(key)) {
+                        visited.add(key);
+                        parent.set(key, curr);
+                        queue.push(next);
+                    }
+                }
+            }
+
+            // Reconstruct Path
+            let curr = endCell;
+            let pathLen = 0;
+            const endKey = `${endCell.r},${endCell.c}`;
+
+            if (parent.has(endKey)) {
+                while (curr) {
+                    if (!(curr.r === startCell.r && curr.c === startCell.c) && !(curr.r === endCell.r && curr.c === endCell.c)) {
+                        cells[curr.r][curr.c].classList.remove('visited-bfs');
+                        cells[curr.r][curr.c].classList.add('path-bfs');
+                        await sleep(20);
+                    }
+                    pathLen++;
+                    const key = `${curr.r},${curr.c}`;
+                    curr = parent.get(key);
+                }
+                document.getElementById('stats').innerText = `BFS Completed! Path Length: ${pathLen}, Nodes Visited: ${nodesVisited}`;
+                document.getElementById('stats').style.color = 'var(--path-bfs)';
+            } else {
+                document.getElementById('stats').innerText = `Target Unreachable! Nodes Visited: ${nodesVisited}`;
+                document.getElementById('stats').style.color = 'gray';
+            }
+
+            isRunning = false;
+        }
+
+        async function runDFS() {
+            if (isRunning) return;
+            clearPath();
+            isRunning = true;
+            document.getElementById('stats').innerText = 'Running DFS...';
+
+            const stack = [startCell];
+            const visited = new Set();
+            const parent = new Map();
+
+            let nodesVisited = 0;
+            let found = false;
+
+            while (stack.length > 0) {
+                const curr = stack.pop();
+                const key = `${curr.r},${curr.c}`;
+
+                if (visited.has(key)) continue;
+                visited.add(key);
+                nodesVisited++;
+
+                if (curr.r === endCell.r && curr.c === endCell.c) {
+                    found = true;
+                    break;
+                }
+
+                if (!(curr.r === startCell.r && curr.c === startCell.c)) {
+                    cells[curr.r][curr.c].classList.add('visited-dfs');
+                    await sleep(10); // DFS needs to be slower to see the snaking
+                }
+
+                const neighbors = getNeighbors(curr.r, curr.c);
+                // Randomize neighbors for more "DFS-like" chaotic look in open spaces
+                neighbors.sort(() => Math.random() - 0.5);
+
+                for (let next of neighbors) {
+                    const nextKey = `${next.r},${next.c}`;
+                    if (!visited.has(nextKey)) {
+                        parent.set(nextKey, curr);
+                        stack.push(next);
+                    }
+                }
+            }
+
+            // Reconstruct Path
+            if (found) {
+                let curr = endCell;
+                let pathLen = 0;
+                while (curr) {
+                    if (!(curr.r === startCell.r && curr.c === startCell.c) && !(curr.r === endCell.r && curr.c === endCell.c)) {
+                        cells[curr.r][curr.c].classList.remove('visited-dfs');
+                        cells[curr.r][curr.c].classList.add('path-dfs');
+                        await sleep(20);
+                    }
+                    pathLen++;
+                    const key = `${curr.r},${curr.c}`;
+                    curr = parent.get(key);
+                }
+                document.getElementById('stats').innerText = `DFS Completed! Path Length: ${pathLen} (Likely not shortest), Nodes Visited: ${nodesVisited}`;
+                document.getElementById('stats').style.color = 'var(--path-dfs)';
+            } else {
+                document.getElementById('stats').innerText = `Target Unreachable! Nodes Visited: ${nodesVisited}`;
+                document.getElementById('stats').style.color = 'gray';
+            }
+
+            isRunning = false;
+        }
+
+    </script>
+</body>
+
+</html>
